@@ -1,0 +1,23 @@
+package az.rouminqsoft.nmparfum;
+import android.app.*; import android.os.*; import android.content.*; import android.net.Uri; import android.webkit.*; import android.widget.*; import android.view.*; import java.net.*; import java.io.*; import org.json.*;
+public class MainActivity extends Activity {
+ static final String SITE="https://nmparfum-c5a48.web.app", HOST="nmparfum-c5a48.web.app", REPO="Ferid027/nm-parfum-android", TAG="v1.0";
+ WebView web; ValueCallback<Uri[]> chooser;
+ boolean trusted(Uri u){ return u!=null && "https".equalsIgnoreCase(u.getScheme()) && HOST.equalsIgnoreCase(u.getHost()) && (u.getPort()==-1 || u.getPort()==443); }
+ void external(Uri u){try{if(u!=null && ("https".equals(u.getScheme())||"http".equals(u.getScheme()))) startActivity(new Intent(Intent.ACTION_VIEW,u));}catch(Exception e){Toast.makeText(this,"Link açılmadı",Toast.LENGTH_SHORT).show();}}
+ @Override public void onCreate(Bundle saved){super.onCreate(saved); web=new WebView(this); setContentView(web);
+ if(Build.VERSION.SDK_INT>=35){web.setOnApplyWindowInsetsListener((v,insets)->{android.graphics.Insets i=insets.getInsets(WindowInsets.Type.systemBars());v.setPadding(i.left,i.top,i.right,i.bottom);return insets;});web.requestApplyInsets();}
+ WebSettings s=web.getSettings(); s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(true);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setCacheMode(WebSettings.LOAD_DEFAULT);
+ CookieManager.getInstance().setAcceptCookie(true);
+ web.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){if(!r.isForMainFrame()||trusted(r.getUrl()))return false;external(r.getUrl());return true;}
+ @Override public void onReceivedError(WebView v,WebResourceRequest r,WebResourceError e){if(r.isForMainFrame())new AlertDialog.Builder(MainActivity.this).setTitle("Bağlantı xətası").setMessage("İnterneti yoxlayıb yenidən cəhd edin.").setPositiveButton("Yenilə",(d,w)->web.loadUrl(SITE)).setNegativeButton("Bağla",null).show();}});
+ web.setWebChromeClient(new WebChromeClient(){@Override public boolean onShowFileChooser(WebView w,ValueCallback<Uri[]> cb,FileChooserParams p){if(chooser!=null)chooser.onReceiveValue(null);chooser=cb;try{startActivityForResult(p.createIntent(),42);return true;}catch(Exception e){chooser=null;cb.onReceiveValue(null);return true;}}});
+ web.setDownloadListener((url,agent,disposition,mime,length)->external(Uri.parse(url)));
+ if(saved==null||web.restoreState(saved)==null)web.loadUrl(SITE);
+ new Thread(()->checkUpdate()).start(); }
+ void checkUpdate(){try{HttpURLConnection c=(HttpURLConnection)new URL("https://api.github.com/repos/"+REPO+"/releases/latest").openConnection();c.setConnectTimeout(8000);c.setReadTimeout(8000);c.setRequestProperty("Accept","application/vnd.github+json");try(InputStream in=c.getInputStream()){ByteArrayOutputStream b=new ByteArrayOutputStream();byte[] buf=new byte[4096];int n;while((n=in.read(buf))!=-1){b.write(buf,0,n);if(b.size()>2000000)return;}JSONObject j=new JSONObject(b.toString("UTF-8"));String t=j.optString("tag_name");if(!newer(t,TAG))return;JSONArray assets=j.optJSONArray("assets");if(assets==null)return;for(int i=0;i<assets.length();i++){JSONObject a=assets.getJSONObject(i);String link=a.optString("browser_download_url");if(a.optString("name").endsWith(".apk")&&link.startsWith("https://github.com/"+REPO+"/releases/download/")){runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())new AlertDialog.Builder(this).setTitle("Yeni versiya: "+t).setMessage("Yeniləməni yükləyib quraşdıra bilərsiniz.").setPositiveButton("Yüklə",(d,w)->external(Uri.parse(link))).setNegativeButton("Sonra",null).show();});break;}}}finally{c.disconnect();}}catch(Exception ignored){}}
+ boolean newer(String a,String b){try{String[] x=a.replaceFirst("^v","").split("\\."),y=b.replaceFirst("^v","").split("\\.");for(int i=0;i<Math.max(x.length,y.length);i++){int p=i<x.length?Integer.parseInt(x[i]):0,q=i<y.length?Integer.parseInt(y[i]):0;if(p!=q)return p>q;}}catch(Exception e){}return false;}
+ @Override protected void onActivityResult(int r,int c,Intent d){super.onActivityResult(r,c,d);if(r==42&&chooser!=null){chooser.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(c,d));chooser=null;}}
+ @Override public void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);web.saveState(b);}
+ @Override public void onBackPressed(){if(web.canGoBack())web.goBack();else super.onBackPressed();}
+}
